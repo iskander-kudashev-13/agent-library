@@ -1,0 +1,72 @@
+<!doctype html>
+<!--
+  Шаблон сцены ролика. Скопируй рядом с base.css и seek.js, переименуй.
+  Раскадровка (мс):
+    0–200     сцена проявляется (fadeAll)
+    300       главное число — pop
+    500       карточка — up
+    650/850   заголовок, подзаголовок — up
+    1100–2000 «момент»: счётчик в карточке растёт
+    1900/2300 пилюли
+  Языки: ?lang=ru|en|es|zh (render.mjs --lang en).
+-->
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+:root { --accent: #3b6cff; --accent-2: #ffb547; --dur: 4800ms; }
+.left { position: absolute; left: 72px; top: 230px; }
+.big { font-size: 168px; font-weight: 900; letter-spacing: -6px; line-height: .95; }
+.title { font-size: 76px; font-weight: 900; letter-spacing: -2px; line-height: 1; margin-top: 4px; }
+.sub { font-size: 32px; font-weight: 600; color: var(--muted); margin-top: 22px; }
+.sub b { color: #fff; }
+.card { left: 700px; top: 120px; width: 500px; }
+.row { display: flex; align-items: flex-end; gap: 34px; }
+.lbl { font-size: 19px; letter-spacing: 3px; color: #a99fc8; font-weight: 700; text-transform: uppercase; }
+.val { font-size: 76px; font-weight: 900; letter-spacing: -2px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.arrow { font-size: 50px; padding-bottom: 14px; color: var(--accent-2); }
+.p1 { left: 700px; top: 340px; width: 500px; }
+.p2 { left: 700px; top: 448px; width: 500px; }
+/* Длинные языки — уменьшаем шрифт, а не переписываем вёрстку. */
+[lang=es] .title { font-size: 64px; }
+</style></head>
+<body><div class="stage fadeAll">
+    <div class="left">
+        <div class="big gradText pop" style="animation-delay:300ms">+50%</div>
+        <div class="title up" style="animation-delay:650ms" data-t="title"></div>
+        <div class="sub up" style="animation-delay:850ms" data-t="sub"></div>
+    </div>
+
+    <div class="card up" style="animation-delay:500ms">
+        <div class="row">
+            <div><div class="lbl" data-t="from"></div><div class="val">10</div></div>
+            <div class="arrow nudge">→</div>
+            <div><div class="lbl" data-t="to"></div><div class="val gradText" id="counter">10</div></div>
+        </div>
+    </div>
+
+    <div class="pill p1 up" style="animation-delay:1900ms"><i>⚡</i><span data-t="pill1"></span></div>
+    <div class="pill p2 accent pop" style="animation-delay:2300ms"><i>🎁</i><span data-t="pill2"></span></div>
+
+    <div class="spark" style="left:420px;top:225px;animation-delay:1200ms"></div>
+    <div class="spark" style="left:1170px;top:110px;animation-delay:1700ms"></div>
+    <div class="spark" style="left:110px;top:540px;animation-delay:2300ms"></div>
+</div>
+<script src="seek.js"></script>
+<script>
+const T = {
+    ru: { title: 'БОЛЬШЕ МЕСТА', sub: 'в тарифе <b>Pro</b>', from: 'было, ГБ', to: 'стало, ГБ', pill1: 'Включается сразу', pill2: 'В подарок: <b>месяц</b>' },
+    en: { title: 'MORE STORAGE', sub: 'on the <b>Pro</b> plan', from: 'before, GB', to: 'after, GB', pill1: 'Active instantly', pill2: 'Bonus: <b>one month</b>' },
+    es: { title: 'MÁS ESPACIO', sub: 'en el plan <b>Pro</b>', from: 'antes, GB', to: 'después, GB', pill1: 'Se activa al instante', pill2: 'Regalo: <b>un mes</b>' },
+    zh: { title: '更多空间', sub: '<b>Pro</b> 套餐', from: '之前 GB', to: '之后 GB', pill1: '立即生效', pill2: '赠送：<b>一个月</b>' },
+};
+const lang = new URLSearchParams(location.search).get('lang') || 'ru';
+document.documentElement.lang = lang;
+for (const el of document.querySelectorAll('[data-t]')) el.innerHTML = T[lang][el.dataset.t];
+
+// «Момент» ролика: сумма растёт 10 → 15 с 1100 по 2000 мс, easeOutCubic.
+const counter = document.getElementById('counter');
+window.onSeek = (ms) => {
+    const p = Math.min(1, Math.max(0, (ms - 1100) / 900));
+    counter.textContent = String(Math.round(10 + 5 * (1 - (1 - p) ** 3)));
+};
+</script>
+</body></html>

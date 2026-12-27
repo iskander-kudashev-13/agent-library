@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "db-prod": {
+      "command": "bash",
+      "args": ["-c", "exec bash \"$HOME/.claude/mcp/db-mcp.sh\" myapp prod read"]
+    },
+    "db-prod-write": {
+      "command": "bash",
+      "args": ["-c", "exec bash \"$HOME/.claude/mcp/db-mcp.sh\" myapp prod write"]
+    }
+  }
+}
