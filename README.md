@@ -2,7 +2,7 @@
 
 This is the setup I use to build products with [Claude Code](https://claude.com/claude-code): skills, subagents, hooks, database access and the rules I give agents.
 
-I decide what each piece must do and where it must stop. Claude Code writes most of the text and code. I work in Russian, so five skills and the hooks are in Russian. This page explains every piece in English. This is a cleaned-up copy: most project-specific parts are rewritten in general form, with no private project details, server addresses or credentials.
+I decide what each piece must do and where it must stop. Claude Code writes most of the text and code. I work in Russian, so nine skills, three subagents and the hooks are in Russian. This page explains every piece in English. This is a cleaned-up copy: most project-specific parts are rewritten in general form, with no private project details, server addresses or credentials.
 
 **Want to see it applied?** Look at [Agent Treasury](https://github.com/iskander-kudashev-13/agent-treasury), a public project built this way. Claude Code co-authored 69 of its 70 commits.
 
@@ -12,6 +12,8 @@ I decide what each piece must do and where it must stop. Claude Code writes most
 2. **The agent that writes code is not the one that checks it.** Testers do not change product code. Reviewers have no edit tools.
 3. **Access depends on risk.** Reading data is free. Writing to production needs my OK.
 4. **"Done" needs proof:** a test run, a screenshot or a row count.
+
+For anything bigger than one edit, [`orchestrate`](skills/orchestrate/SKILL.md) decides how much of this chain a task needs, and which agent and model do each part.
 
 ```
 planner → architect (if there is a real choice) → code → tester → code-reviewer → commit → ship
@@ -31,6 +33,26 @@ planner → architect (if there is a real choice) → code → tester → code-r
 | [`verify-ui`](skills/verify-ui/SKILL.md) | Opens the changed screen, runs a [probe script](skills/verify-ui/probe.js), reads the console, looks at a screenshot | The agent said "done" when the screen was still broken |
 | [`ship`](skills/ship/SKILL.md) | Checks, commit, push, CI wait in the background, smoke test, one report | I kept asking "is it deployed yet?" |
 | [`manual-deploy`](skills/manual-deploy/SKILL.md) | Builds and releases an image when CI is unavailable, with a rollback point | CI could not run in one of my projects |
+
+**Running the agents**
+
+These four are the newest. I built them after going through my own session logs, so they have far less use behind them than the rest.
+
+| Skill | What it does | Why I made it |
+|---|---|---|
+| [`orchestrate`](skills/orchestrate/SKILL.md) | Rates each part of a task by difficulty and risk, then picks the agent, model, effort and skills | I wanted one step that rates the difficulty and hands out the work |
+| [`skill-scope`](skills/skill-scope/SKILL.md) | Shows 15–30 fitting skills in full on a project. The rest stay available by name | With hundreds installed, the descriptions no longer fit and get cut |
+| [`next-stage`](skills/next-stage/SKILL.md) | Writes the state to a handoff file and starts the next big task in a clean session | Long sessions get compacted again and again and lose details |
+| [`worktree-cleanup`](skills/worktree-cleanup/SKILL.md) | Sorts old git worktrees and removes only merged, clean ones, after my OK | Parallel agents left more than 150 of them |
+
+How `orchestrate` rates a part. The level is the worse of the two columns:
+
+| Level | Difficulty | Risk | Who does it |
+|---|---|---|---|
+| 0 | One edit | Visible at once | The main session |
+| 1 | Find, collect, compare | Changes nothing | `scout`, small model |
+| 2 | Clear work with an example to follow | Caught by a test or a screenshot | `builder`, medium effort |
+| 3 | Unclear cause, new contract, several modules | Money, access, migrations, production | `builder-hard`, strongest model, separate review |
 
 **Production**
 
@@ -71,15 +93,25 @@ General versions of the roles I use. In each project I add its own rules, paths 
 | [`ledger-auditor`](agents/ledger-auditor.md) | Proves that balances add up: double entry, idempotency, concurrency | Changes nothing |
 | [`numbers-reviewer`](agents/numbers-reviewer.md) | Compares a declared number with an exact calculation and a simulation | Changes nothing |
 
+Three more are the workers for `orchestrate`. They have a fixed model and effort:
+
+| Agent | Role | Limit |
+|---|---|---|
+| [`scout`](agents/scout.md) | Finds code and collects facts | Read-only by instruction. Does not guess at causes |
+| [`builder`](agents/builder.md) | Clear work that follows an existing example | Hands the task back if it touches money, access or migrations |
+| [`builder-hard`](agents/builder-hard.md) | Risky or unclear work | Does not review itself, does not deploy |
+
 ### Hooks
 
-A rule can get lost in a long session. A hook runs every time. All three run after an edit and give the agent a note without blocking it.
+A rule can get lost in a long session. A hook runs every time. These three run after an edit and give the agent a note without blocking it.
 
 | Hook | What it does |
 |---|---|
 | [`typecheck-changed.sh`](hooks/typecheck-changed.sh) | Runs `tsc` on the package that was just edited |
 | [`remind-ledger-audit.sh`](hooks/remind-ledger-audit.sh) | Asks for an accounting audit after a change to wallet code |
 | [`remind-feature-readme.sh`](hooks/remind-feature-readme.sh) | Reminds the agent to update the feature's README |
+
+A fourth one comes with `next-stage`: [`stage-hook.sh`](skills/next-stage/stage-hook.sh) runs after the context is compacted. From the second time on, it reminds the agent to finish the task and move the next one to a new session.
 
 ### Database access over MCP
 
@@ -93,6 +125,7 @@ A rule can get lost in a long session. A hook runs every time. All three run aft
 
 | Work | What runs |
 |---|---|
+| Several tasks or a whole plan | `orchestrate`, then `next-stage` when the stage is done |
 | New feature | `planner`, then code, `tester`, `code-reviewer`, `ship` |
 | Change that moves money or access | The same, plus `architect`, `security-auditor` or `ledger-auditor` when needed |
 | Backend and frontend together | `fullstack-feature`: agree on the contract first, then build both sides |
@@ -137,6 +170,9 @@ cp -R skills/verify-ui ~/.claude/skills/
 - **`ship`** needs the `gh` CLI and `jq`. Describe your project in `.claude/ship.md` using the [template](skills/ship/templates/ship.md).
 - **`db`** also needs `mcp/db-mcp.sh` in `~/.claude/mcp/`. Start from [`mcp.example.json`](mcp/mcp.example.json) and [`myapp.env.example`](mcp/myapp.env.example).
 - **Hooks** go into a project's `.claude/hooks/`, with [`settings.example.json`](hooks/settings.example.json) as the config. Change the paths they watch. `remind-ledger-audit.sh` calls the `ledger-auditor` agent.
+- **`orchestrate`** needs `scout`, `builder` and `builder-hard` in `~/.claude/agents/`.
+- **`skill-scope`** and **`worktree-cleanup`** need Python 3.9 or newer. `worktree-cleanup` also needs `lsof`, and `gh` for `--prs`.
+- **`stage-hook.sh`** needs `jq`. Add it to the project settings as a `SessionStart` hook with the matcher `compact`.
 - **`prod-logs`** and **`task-tracker`** need your own MCP server or API access. This repo has none.
 - **Subagents** go into `.claude/agents/`. Add your project's rules, paths and commands.
 
